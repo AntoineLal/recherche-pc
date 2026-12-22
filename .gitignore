@@ -1,0 +1,13 @@
+config.local.json
+file/
+rapports/
+donnees/
+profil-navigateur/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+dist-v2/
+interdits.local.txt

@@ -1,0 +1,6 @@
+{
+  "nas_url": "https://ADRESSE-DU-NAS",
+  "cle_pc": "A-REMPLIR-PAR-L-ADMIN-DU-PORTAIL",
+  "mode": "auto",
+  "dossier_donnees": "donnees"
+}
