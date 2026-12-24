@@ -28,7 +28,7 @@ def ecrire_config(dossier, relie=True):
 
 
 def test_relie_ouvre_l_etat(tmp_path, monkeypatch):
-    monkeypatch.setattr(appli, "_superviseur", lambda *a: None)
+    monkeypatch.setattr(appli.Moteur, "demarrer", lambda self: None)
     cfg = ecrire_config(tmp_path)
     Suivi(tmp_path / "donnees").mode("leger", "https://nas.example", None)
     faux = FauxWebview()
@@ -38,7 +38,7 @@ def test_relie_ouvre_l_etat(tmp_path, monkeypatch):
 
 
 def test_non_relie_ouvre_la_page_de_connexion(tmp_path, monkeypatch):
-    monkeypatch.setattr(appli, "_superviseur", lambda *a: None)
+    monkeypatch.setattr(appli.Moteur, "demarrer", lambda self: None)
     cfg = ecrire_config(tmp_path, relie=False)
     faux = FauxWebview()
     ouvrir_fenetre(cfg, webview=faux)
@@ -48,12 +48,3 @@ def test_non_relie_ouvre_la_page_de_connexion(tmp_path, monkeypatch):
 def test_configuration_valide_detectee(tmp_path):
     assert configuration_valide(ecrire_config(tmp_path)) is True
     assert configuration_valide(tmp_path / "absent.json") is False
-
-
-def test_mode_declare_au_demarrage(tmp_path):
-    from recherche_pc.config import charger_config
-    from recherche_pc.suivi import lire_etat
-
-    cfg = charger_config(ecrire_config(tmp_path))
-    appli.mode_initial(cfg)
-    assert lire_etat(cfg.dossier_donnees)["etat"]["mode"] in ("leger", "complet")

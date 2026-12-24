@@ -29,7 +29,7 @@ class FauxTelemetrie:
 
 def test_lancer_est_pris_puis_termine(tmp_path):
     client = FauxClient([{"id": 1, "action": "lancer", "statut": "en_attente"}])
-    ctrl = Controleur(client, FauxTelemetrie(), lambda arret: (0, "Rapport : ok"))
+    ctrl = Controleur(client, FauxTelemetrie(), lambda arret, sites: (0, "Rapport : ok"))
     ctrl.tour({})
     ctrl._fil.join(5)
     ctrl.tour({})
@@ -40,7 +40,7 @@ def test_lancer_est_pris_puis_termine(tmp_path):
 def test_lancer_pendant_un_passage_est_refuse(tmp_path):
     client = FauxClient([{"id": 1, "action": "lancer", "statut": "en_attente"}])
     arret = threading.Event()
-    ctrl = Controleur(client, FauxTelemetrie(), lambda a: (a.wait(5), (0, "fin"))[1])
+    ctrl = Controleur(client, FauxTelemetrie(), lambda a, s: (a.wait(5), (0, "fin"))[1])
     ctrl.tour({})
     client.commandes.append({"id": 2, "action": "lancer", "statut": "en_attente"})
     ctrl.tour({})
@@ -51,13 +51,13 @@ def test_lancer_pendant_un_passage_est_refuse(tmp_path):
 
 def test_arreter_sans_passage_est_refuse(tmp_path):
     client = FauxClient([{"id": 5, "action": "arreter", "statut": "en_attente"}])
-    Controleur(client, FauxTelemetrie(), lambda a: (0, "")).tour({})
+    Controleur(client, FauxTelemetrie(), lambda a, s: (0, "")).tour({})
     assert client.reponses == [(5, "refusee", "aucun passage en cours")]
 
 
 def test_arreter_pendant_un_passage_le_coupe(tmp_path):
     client = FauxClient([{"id": 1, "action": "lancer", "statut": "en_attente"}])
-    ctrl = Controleur(client, FauxTelemetrie(), lambda a: (a.wait(5), (0, "arrêté"))[1])
+    ctrl = Controleur(client, FauxTelemetrie(), lambda a, s: (a.wait(5), (0, "arrêté"))[1])
     ctrl.tour({})
     client.commandes.append({"id": 3, "action": "arreter", "statut": "en_attente"})
     ctrl.tour({})
@@ -70,10 +70,22 @@ def test_arreter_pendant_un_passage_le_coupe(tmp_path):
 def test_un_passage_qui_plante_est_signale(tmp_path):
     client = FauxClient([{"id": 1, "action": "lancer", "statut": "en_attente"}])
 
-    def panne(arret):
+    def panne(arret, sites):
         raise OSError("disque plein")
     ctrl = Controleur(client, FauxTelemetrie(), panne)
     ctrl.tour({})
     ctrl._fil.join(5)
     ctrl.tour({})
     assert client.reponses[-1][1] == "faite" and "disque plein" in client.reponses[-1][2]
+
+
+def test_commande_prise_par_un_autre_pc_n_est_pas_executee():
+    from recherche_pc.nas import NASRefus
+    client, lances = FauxClient([{"id": 1, "action": "lancer", "statut": "en_attente"}]), []
+
+    def refuser(*a):
+        raise NASRefus(409)
+    client.repondre_commande = refuser
+    ctrl = Controleur(client, FauxTelemetrie(), lambda a, s: lances.append(s))
+    ctrl.tour({})
+    assert not ctrl.en_cours() and lances == []

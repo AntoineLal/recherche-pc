@@ -30,7 +30,8 @@ def compteurs(r) -> dict:
 
 
 class Suivi:
-    def __init__(self, dossier: Path, horloge=_maintenant):
+    def __init__(self, dossier: Path, horloge=_maintenant, reprendre: bool = False):
+        """`reprendre` : retrouve le dernier passage au démarrage du programme."""
         self.dossier = Path(dossier)
         self.dossier.mkdir(parents=True, exist_ok=True)
         self.etat_chemin = self.dossier / "etat-local.json"
@@ -40,7 +41,7 @@ class Suivi:
         self._ecrit = 0.0
         self.etat: dict = {
             "mode": None,
-            "nas": {"url": None, "dernier_contact": None, "ok": None, "erreur": ""},
+            "nas": {"url": None, "dernier_contact": None, "ok": None, "erreur": "", "cle_refusee": False},
             "ollama": None,
             "passage": None,
             "source": None,
@@ -48,6 +49,13 @@ class Suivi:
             "sources": {},
             "mis_a_jour": _iso(horloge()),
         }
+        if reprendre and (avant := _lire(self.etat_chemin)):
+            self.etat.update(passage=avant.get("passage"), sources=avant.get("sources") or {})
+            if (self.etat["passage"] or {}).get("etat") == "en_cours":          # programme fermé pendant un passage
+                self.etat["passage"].update(etat="arrete", fin=avant.get("mis_a_jour"))
+            for s in self.etat["sources"].values():
+                if s.get("etat") == "en cours":
+                    s["etat"] = "incomplète"
 
     def _ecrire(self) -> None:
         with self._verrou:
@@ -68,21 +76,24 @@ class Suivi:
         self.etat["ollama"] = ollama
         self._ecrire()
 
-    def nas(self, ok: bool, erreur: str = "") -> None:
-        self.etat["nas"]["ok"] = ok
-        self.etat["nas"]["erreur"] = "" if ok else erreur
-        if ok:
-            self.etat["nas"]["dernier_contact"] = _iso(self._horloge())
-        self._ecrire()
+    def nas(self, ok: bool, erreur: str = "", cle_refusee: bool = False) -> None:
+        """Dernier contact avec le NAS. Écrit aussi l'heure de l'état : c'est ce qui dit que le programme tourne."""
+        with self._verrou:
+            self.etat["nas"].update(ok=ok, cle_refusee=cle_refusee, erreur="" if ok else erreur)
+            if ok:
+                self.etat["nas"]["dernier_contact"] = _iso(self._horloge())
+            self._ecrire()
 
-    def passage_debut(self, passage_id: str, mode: str) -> None:
+    def passage_debut(self, passage_id: str, mode: str, cible: int | None = None) -> None:
+        """`cible` : nombre de sites relus quand ce n'est pas un passage entier."""
         self.etat["passage"] = {"id": passage_id, "etat": "en_cours", "mode": mode,
-                                "debut": _iso(self._horloge()), "fin": None}
+                                "debut": _iso(self._horloge()), "fin": None, "cible": cible,
+                                "envoyees": 0, "nouvelles": 0, "refusees": 0}
         self.etat["sources"] = {}
         self.etat["source"] = None
         self.etat["url"] = None
         self._ecrire()
-        self.noter("info", f"passage {passage_id} démarré (mode {mode})")
+        self.noter("info", f"passage {passage_id} démarré (mode {mode}" + (f", {cible} site(s))" if cible else ")"))
 
     def source_debut(self, source_id: str) -> None:
         with self._verrou:
@@ -101,7 +112,7 @@ class Suivi:
 
     def source_fin(self, source_id: str, etat: str, compteurs: dict, motif: str = "") -> None:
         with self._verrou:
-            self.etat["sources"][source_id] = {"etat": etat, **compteurs}
+            self.etat["sources"][source_id] = {"etat": etat, **compteurs, "motif": motif}
             if self.etat["source"] == source_id:        # montrer un autre site encore en lecture
                 self.etat["source"] = next((s for s, v in self.etat["sources"].items() if v["etat"] == "en cours"), None)
                 self.etat["url"] = None
@@ -109,8 +120,16 @@ class Suivi:
         texte = f"{etat} : {compteurs.get('nouvelles', 0)} nouvelle(s), {compteurs.get('deja_vues', 0)} déjà vue(s)"
         self.noter("info" if etat == "complète" else "attention", texte + (f" ({motif})" if motif else ""), source_id)
 
-    def passage_fin(self, etat: str) -> None:
+    def sources_prevues(self, ids: list[str]) -> None:
+        """Tous les sites du passage, dès le début : l'avancement se lit sur le total."""
+        with self._verrou:
+            for id in ids:
+                self.etat["sources"].setdefault(id, {"etat": "en attente"})
+            self._ecrire()
+
+    def passage_fin(self, etat: str, envoyees: int = 0, nouvelles: int = 0, refusees: int = 0) -> None:
         if self.etat["passage"]:
+            self.etat["passage"].update(envoyees=envoyees, nouvelles=nouvelles, refusees=refusees)
             self.etat["passage"]["etat"] = etat
             self.etat["passage"]["fin"] = _iso(self._horloge())
         self.etat["source"] = None
@@ -124,11 +143,18 @@ class Suivi:
             f.write(json.dumps(ligne, ensure_ascii=False) + "\n")
 
 
+def _lire(chemin: Path) -> dict | None:
+    try:
+        d = json.loads(chemin.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return d if isinstance(d, dict) else None
+
+
 def lire_etat(dossier: Path, horloge=_maintenant) -> dict:
     """Ce que la page locale affiche : l'état, la fraîcheur, et les dernières lignes du journal."""
     dossier = Path(dossier)
-    chemin = dossier / "etat-local.json"
-    etat = json.loads(chemin.read_text(encoding="utf-8")) if chemin.exists() else None
+    etat = _lire(dossier / "etat-local.json")
     journal = []
     jc = dossier / "journal.jsonl"
     if jc.exists():

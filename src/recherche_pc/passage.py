@@ -45,8 +45,8 @@ def _duree_utile(client, memoire: Memoire) -> int:
 
 
 def executer_passage(cfg, demande: str, arret: threading.Event | None = None,
-                     suivi: Suivi | None = None) -> tuple[int, str]:
-    """Lance un passage. Renvoie (code, message) : 0 si le passage a tourné, 2 si la demande est invalide."""
+                     suivi: Suivi | None = None, sites: list[str] | None = None) -> tuple[int, str]:
+    """Lance un passage, sur tous les sites ou seulement `sites`. Renvoie (code, message) : 0 si le passage a tourné, 2 si la demande est invalide."""
     try:
         mode = choisir_mode(demande)
     except ValueError as err:
@@ -64,7 +64,7 @@ def executer_passage(cfg, demande: str, arret: threading.Event | None = None,
         _, envoi = executer(cfg, maintenant, client,
                             lambda source, envoyer, res: collecter(source, web, memoire, envoyer, debut, suivi, res=res),
                             FileLocale(cfg.dossier_donnees / "file"), memoire, cfg.dossier_donnees / "rapports", mode,
-                            suivi=suivi, arret=arret)
+                            suivi=suivi, arret=arret, sites=sites)
     finally:
         web.fermer()
         memoire.fermer()

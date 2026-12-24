@@ -20,9 +20,9 @@ _FIN = object()
 
 
 class EnvoiDirect:
-    def __init__(self, client, file, memoire, suivi=None, attente: float = ATTENTE_LOT):
+    def __init__(self, client, file, memoire, suivi=None, attente: float = ATTENTE_LOT, trouvailles=None):
         self.client, self.file, self.memoire, self.suivi = client, file, memoire, suivi
-        self.attente = attente
+        self.attente, self.trouvailles = attente, trouvailles
         self.envoyees = self.acceptees = self.doublons = self.refusees = self.en_file = 0
         self._q: queue.Queue = queue.Queue()
         self._dernier_essai = 0.0
@@ -104,6 +104,8 @@ class EnvoiDirect:
                 self._noter("info", f"{n} lot(s) en attente renvoyé(s) au NAS")
 
     def _retenir(self, lot: list, issue: str) -> None:
+        if self.trouvailles and issue != "refusée":
+            self.trouvailles.ajouter([o for o, _ in lot])
         for o, cle in lot:
             self.memoire.retenir(o.source, [cle], issue)
 

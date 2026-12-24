@@ -52,6 +52,6 @@ def rediger(mode: str, resultats: list[ResultatSource], jour: date) -> str:
     return "\n".join(lignes) + "\n"
 
 
-def donnees(mode: str, resultats: list[ResultatSource], jour: date) -> dict:
-    return {"mode": mode, "jour": jour.isoformat(), "totaux": _totaux(resultats),
+def donnees(mode: str, resultats: list[ResultatSource], jour: date, cible: int | None = None) -> dict:
+    return {**({"cible": cible} if cible else {}), "mode": mode, "jour": jour.isoformat(), "totaux": _totaux(resultats),
             "sources": [asdict(r) for r in resultats]}

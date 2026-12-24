@@ -63,7 +63,7 @@ class Telemetrie:
 
 
 def test_le_controleur_ne_lance_pas_deux_passages(tmp_path):
-    ctrl = Controleur(Client(), Telemetrie(), lambda a: (a.wait(5), (0, ""))[1])
+    ctrl = Controleur(Client(), Telemetrie(), lambda a, s: (a.wait(5), (0, ""))[1])
     assert ctrl.lancer_seul() is True and ctrl.lancer_seul() is False
     ctrl._arret.set()
     ctrl._fil.join(5)
@@ -101,3 +101,26 @@ def test_debut_garde_un_jour_de_marge():
     (["Rueil Malmaison", "CDD"], ["lieu", "contrat"], {"contrat": "CDD", "lieu": "Rueil Malmaison"})])
 def test_champs_talentsoft(valeurs, ordre, attendu):
     assert _champs_talentsoft(valeurs, ordre) == attendu
+
+
+def frequence(tmp_path, n, dernier, maintenant=MIDI, nom="dernier-passage.json", **plus):
+    (tmp_path / "rapports").mkdir(exist_ok=True)
+    (tmp_path / "rapports" / nom).write_text(json.dumps({"debut": dernier, **plus}), encoding="utf-8")
+    temps = iter([0.0] + [DELAI_DEMARRAGE] * 9)
+    return Quotidien(tmp_path, horloge=lambda: maintenant, chrono=lambda: next(temps), frequence=lambda: n)
+
+
+def test_plusieurs_passages_par_jour(tmp_path):
+    q = frequence(tmp_path, 4, "2026-12-22T05:30:00+00:00")
+    assert q.prochain() == "2026-12-22T11:30:00+00:00" and q() is False
+    assert frequence(tmp_path, 4, "2026-12-22T04:59:00+00:00")() is True
+
+
+def test_a_la_demande_seulement(tmp_path):
+    q = frequence(tmp_path, 0, "2026-12-01T05:30:00+00:00")
+    assert q() is False and q.prochain() is None
+
+
+def test_relire_quelques_sites_ne_compte_pas(tmp_path):
+    assert frequence(tmp_path, 1, "2026-12-22T09:00:00+00:00", nom="passage-en-cours.json", cible=3)() is True
+    assert frequence(tmp_path, 1, "2026-12-22T09:00:00+00:00").prochain() == "2026-12-22T23:00:00+00:00"      # minuit à Paris

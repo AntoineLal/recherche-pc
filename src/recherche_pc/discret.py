@@ -49,8 +49,8 @@ def chemin_icone() -> Path:
 class Icone:
     """Fermer la fenêtre la cache ; l'icône la rouvre ; « Quitter » arrête vraiment le programme."""
 
-    def __init__(self, fenetre, titre: str):
-        self.fenetre, self.titre = fenetre, titre
+    def __init__(self, fenetre, titre: str, moteur=None):
+        self.fenetre, self.titre, self.moteur = fenetre, titre, moteur
         self._quitte = self._prevenu = False
         self._icone = None
 
@@ -71,6 +71,15 @@ class Icone:
         dessin = Icon(str(chemin_icone())) if chemin_icone().exists() else SystemIcons.Application
         menu = wf.ContextMenuStrip()
         menu.Items.Add("Ouvrir").Click += lambda *_: self.montrer()
+        if self.moteur:
+            lancer, arreter = menu.Items.Add("Lancer la recherche"), menu.Items.Add("Arrêter la recherche")
+            lancer.Click += lambda *_: self._dire(self.moteur.lancer() or "Recherche lancée.")
+            arreter.Click += lambda *_: self._dire(self.moteur.arreter_passage() or "Arrêt demandé.")
+
+            def a_jour(*_):
+                r = self.moteur.resume()
+                lancer.Enabled, arreter.Enabled = r["pret"] and not r["en_cours"], r["en_cours"] and not r["arret_demande"]
+            menu.Opening += a_jour
         menu.Items.Add("Quitter").Click += lambda *_: self.quitter()
         self._icone = wf.NotifyIcon()
         self._icone.Icon, self._icone.Text, self._icone.ContextMenuStrip = dessin, self.titre, menu
@@ -90,6 +99,17 @@ class Icone:
                                            self._wf.ToolTipIcon.Info)
         else:
             self._icone.Visible = False
+
+    def _dire(self, texte: str) -> None:
+        self._icone.ShowBalloonTip(4000, self.titre, texte, self._wf.ToolTipIcon.Info)
+
+    def notifier(self, texte: str) -> None:
+        """Depuis un autre fil que celui de l'interface."""
+        from System import Action  # noqa: PLC0415
+        try:
+            self.fenetre.native.Invoke(Action(lambda: self._dire(texte)))
+        except Exception:               # fenêtre en train de se fermer : la notification n'a plus d'importance
+            pass
 
     def montrer(self) -> None:
         self.fenetre.show()

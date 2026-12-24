@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 MODES = ("auto", "complet", "leger")
+PASSAGES_PAR_JOUR = (0, 1, 2, 3, 4)       # 0 : seulement à la demande
 
 
 class ConfigError(Exception):
@@ -19,6 +20,7 @@ class Config:
     cle_pc: str
     mode: str
     dossier_donnees: Path
+    passages_par_jour: int = 1
 
 
 def charger_config(chemin: Path) -> Config:
@@ -35,7 +37,24 @@ def charger_config(chemin: Path) -> Config:
     if mode not in MODES:
         raise ConfigError(f"mode inconnu : {mode}")
     dossier = chemin.parent / brut.get("dossier_donnees", "donnees")
-    return Config(brut["nas_url"].rstrip("/"), brut["cle_pc"], mode, dossier)
+    passages = brut.get("passages_par_jour", 1)
+    return Config(brut["nas_url"].rstrip("/"), brut["cle_pc"], mode, dossier, passages if passages in PASSAGES_PAR_JOUR else 1)
+
+
+def _ecrire(chemin: Path, donnees: dict) -> None:
+    tmp = chemin.with_suffix(".tmp")
+    tmp.write_text(json.dumps(donnees, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, chemin)
+
+
+def ecrire_reglages(chemin: Path, reglages: dict) -> None:
+    """Mode et nombre de passages par jour, choisis dans l'appli. ValueError si une valeur n'est pas permise."""
+    permis = {"mode": MODES, "passages_par_jour": PASSAGES_PAR_JOUR}
+    for nom, valeur in reglages.items():
+        if nom not in permis or isinstance(valeur, (bool, float)) or valeur not in permis[nom]:
+            raise ValueError(f"réglage invalide : {nom}")
+    chemin = Path(chemin)
+    _ecrire(chemin, {**json.loads(chemin.read_text(encoding="utf-8-sig")), **reglages})
 
 
 def ecrire_appairage(chemin: Path, nas_url: str, cle: str) -> None:
@@ -46,9 +65,7 @@ def ecrire_appairage(chemin: Path, nas_url: str, cle: str) -> None:
     donnees.setdefault("dossier_donnees", "donnees")
     donnees["nas_url"] = nas_url.rstrip("/")
     donnees["cle_pc"] = cle
-    tmp = chemin.with_suffix(".tmp")
-    tmp.write_text(json.dumps(donnees, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(tmp, chemin)
+    _ecrire(chemin, donnees)
 
 
 def deconnecter(chemin: Path) -> None:
@@ -58,4 +75,4 @@ def deconnecter(chemin: Path) -> None:
         return
     donnees = json.loads(chemin.read_text(encoding="utf-8-sig"))
     donnees.pop("cle_pc", None)
-    chemin.write_text(json.dumps(donnees, ensure_ascii=False, indent=2), encoding="utf-8")
+    _ecrire(chemin, donnees)

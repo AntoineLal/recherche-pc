@@ -67,3 +67,13 @@ def test_vivant_seulement_si_mis_a_jour_recemment(tmp_path):
 def test_sans_fichier_pas_d_etat(tmp_path):
     r = lire_etat(tmp_path / "vide", horloge=Horloge())
     assert r["etat"] is None and r["vivant"] is False and r["journal"] == []
+
+
+def test_dernier_passage_retrouve_au_demarrage(tmp_path):
+    s = Suivi(tmp_path, horloge=Horloge())
+    s.passage_debut("p1", "complet")
+    s.sources_prevues(["acme", "beta"])
+    s.source_debut("acme")
+    apres = Suivi(tmp_path, horloge=Horloge(), reprendre=True).etat          # programme coupé net pendant le passage
+    assert apres["passage"]["etat"] == "arrete" and apres["passage"]["fin"]
+    assert apres["sources"]["acme"]["etat"] == "incomplète"

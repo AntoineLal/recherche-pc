@@ -149,3 +149,18 @@ def test_passage_coupe_net_declare_arrete_au_suivant(tmp_path):
     nas = FauxNAS()
     lancer(tmp_path, nas)
     assert (nas.rapports[0]["id"], nas.rapports[0]["etat"], nas.rapports[0]["fin"]) == (5, "arrete", "2026-12-20T10:05:00+01:00")
+
+
+def test_relire_seulement_certains_sites(tmp_path):
+    from recherche_pc.sante import Sante
+    from recherche_pc.trouvailles import Trouvailles
+    nas = FauxNAS()
+    lancer(tmp_path, nas)
+    entier = (tmp_path / "rapports" / "dernier-passage.json").read_text(encoding="utf-8")
+    (tmp_path / "rapports" / "dernier-passage.json").write_text("{}", encoding="utf-8")
+    lancer(tmp_path, nas, sites=["bloq", "inconnu"])
+    resume = nas.rapports[-1]["resume"]
+    assert [s["id"] for s in resume["sources"]] == ["bloq"] and resume["cible"] == 2 and "debut" in entier
+    assert (tmp_path / "rapports" / "dernier-passage.json").read_text(encoding="utf-8") == "{}"
+    assert set(Sante(tmp_path / "donnees").lire()) == {"ok", "bloq"}       # l'autre site garde son dernier résultat
+    assert Trouvailles(tmp_path / "donnees").lire()["total"] == 2

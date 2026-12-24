@@ -62,3 +62,14 @@ def test_journal_hors_ligne_repart_plus_tard(tmp_path):
     assert t.pousser_journal() == 0
     client.hors_ligne = False
     assert t.pousser_journal() == 2
+
+
+def test_journal_elague_sans_perdre_ce_qui_n_est_pas_parti(tmp_path, monkeypatch):
+    import recherche_pc.telemetrie as t
+    monkeypatch.setattr(t, "JOURNAL_GARDE", 2)
+    ecrire_journal(tmp_path, 9)
+    client = FauxClient()
+    tel = Telemetrie(client, tmp_path)
+    tel._ecrire_marque(5)
+    tel.elaguer()
+    assert tel.pousser_journal() == 4 and client.lots[0][0]["texte"] == "ligne 5"

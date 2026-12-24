@@ -26,6 +26,10 @@ class FileLocale:
     def lots(self) -> list[Path]:
         return sorted(self.dossier.glob("*.json"))
 
+    def offres(self) -> int:
+        """Nombre d'offres qui attendent le NAS."""
+        return sum(len(self.lire(p)) for p in self.lots() if p.exists())
+
     def lire(self, chemin: Path) -> list[Offre]:
         return [Offre(**d) for d in json.loads(Path(chemin).read_text(encoding="utf-8"))]
 
